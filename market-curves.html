@@ -5,437 +5,142 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Market Curves | ODCE · TUHH</title>
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+
+  <script type="module">
+    import { initializeApp }      from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getDatabase, ref, push, onValue, set } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const firebaseConfig = {
+      apiKey:            "AIzaSyBUMm6GdWct2FpPIr3QcsdCG4t2agQz2c4",
+      authDomain:        "market-curves.firebaseapp.com",
+      databaseURL:       "https://market-curves-default-rtdb.europe-west1.firebasedatabase.app",
+      projectId:         "market-curves",
+      storageBucket:     "market-curves.firebasestorage.app",
+      messagingSenderId: "87318261990",
+      appId:             "1:87318261990:web:804b72cef99238ea70cb27"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db  = getDatabase(app);
+    const PATH = "odce_market_curves";
+
+    window.fbPush   = (type, price) => push(ref(db, PATH + '/' + type), { price, ts: Date.now() });
+    window.fbListen = (cb) => onValue(ref(db, PATH), snap => {
+      const raw = snap.val() || {};
+      cb({
+        demand: raw.demand ? Object.values(raw.demand).map(e => e.price) : [],
+        supply: raw.supply ? Object.values(raw.supply).map(e => e.price) : []
+      });
+    });
+    window.fbReset  = () => set(ref(db, PATH), null);
+    window.fbReady  = true;
+    document.dispatchEvent(new Event('fb-ready'));
+  </script>
+
   <style>
-    :root {
-      --turquoise: #00C1D4;
-      --blue: #143AFF;
-      --violet: #7200FE;
-      --mint: #5AFFC5;
-      --red: #FF4F4F;
-      --yellow: #FFDE36;
-      --white: #ffffff;
-      --black: #000000;
-      --gray-light: #f4f4f4;
-      --gray-mid: #D0D0CE;
-      --gray-dark: #555;
-    }
+    :root { --tq:#00C1D4; --bl:#143AFF; --mint:#5AFFC5; --w:#fff; --bg:#f5f6fa; --gm:#D0D0CE; --gd:#555; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Poppins','Segoe UI',sans-serif; background:var(--bg); min-height:100vh; color:#000; }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    .hbar { display:none; background:var(--bl); color:#fff; text-align:center; padding:7px; font-size:12px; font-weight:600; letter-spacing:.06em; text-transform:uppercase; }
 
-    body {
-      font-family: 'Poppins', 'Segoe UI', sans-serif;
-      background: #f6f7fa;
-      min-height: 100vh;
-      color: var(--black);
-    }
+    .header { background:#fff; border-bottom:3px solid var(--tq); padding:12px 20px; display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:100; }
+    .logo-w { display:flex; align-items:center; gap:12px; }
+    .logo-svg { width:66px; height:auto; }
+    .hdr-t { font-size:13px; font-weight:600; color:var(--bl); line-height:1.3; }
+    .hdr-s { font-size:11px; font-weight:300; color:var(--gd); }
+    .badge { font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; padding:4px 12px; border-radius:20px; background:var(--tq); color:#fff; }
+    .badge.hm { background:var(--bl); }
 
-    /* ── Header ── */
-    .header {
-      background: var(--white);
-      border-bottom: 3px solid var(--turquoise);
-      padding: 14px 24px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      position: sticky;
-      top: 0;
-      z-index: 100;
-    }
-    .logo-wrap { display: flex; align-items: center; gap: 14px; }
-    .logo-svg { width: 72px; height: auto; }
-    .header-title {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--blue);
-      line-height: 1.3;
-    }
-    .header-sub {
-      font-size: 11px;
-      font-weight: 300;
-      color: var(--gray-dark);
-    }
-    .phase-badge {
-      font-size: 11px;
-      font-weight: 600;
-      padding: 4px 12px;
-      border-radius: 20px;
-      background: var(--turquoise);
-      color: var(--white);
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
+    .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:#ccc; margin-right:5px; transition:background .3s; }
+    .dot.on { background:var(--mint); box-shadow:0 0 6px var(--mint); }
 
-    /* ── Layout ── */
-    .page { display: none; }
-    .page.active { display: block; }
+    .page { display:none; }
+    .page.active { display:block; }
+    .container { max-width:620px; margin:0 auto; padding:28px 18px 80px; }
 
-    .container {
-      max-width: 640px;
-      margin: 0 auto;
-      padding: 32px 20px 80px;
-    }
+    .card { background:#fff; border-radius:12px; border:1px solid #e4e4e4; padding:22px; margin-bottom:14px; }
+    .card-bl { border-left:4px solid var(--bl); }
+    .card-tq { border-left:4px solid var(--tq); }
 
-    /* ── Cards ── */
-    .card {
-      background: var(--white);
-      border-radius: 12px;
-      border: 1px solid #e4e4e4;
-      padding: 24px;
-      margin-bottom: 16px;
-    }
-    .card-accent {
-      border-left: 4px solid var(--turquoise);
-    }
+    h1 { font-size:24px; font-weight:700; line-height:1.2; margin-bottom:8px; }
+    h2 { font-size:19px; font-weight:600; margin-bottom:6px; }
+    h3 { font-size:14px; font-weight:600; margin-bottom:8px; }
+    p  { font-size:13px; color:var(--gd); line-height:1.65; margin-bottom:10px; }
+    .ql  { display:inline-block; font-size:10px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#fff; padding:3px 10px; border-radius:4px; margin-bottom:10px; }
+    .qt  { font-size:15px; font-weight:600; color:#000; line-height:1.5; }
+    .hint { font-size:12px; color:#999; margin-top:8px; line-height:1.5; }
 
-    /* ── Typography ── */
-    h1 {
-      font-size: 26px;
-      font-weight: 700;
-      color: var(--black);
-      line-height: 1.2;
-      margin-bottom: 8px;
-    }
-    h2 {
-      font-size: 20px;
-      font-weight: 600;
-      color: var(--black);
-      margin-bottom: 6px;
-    }
-    h3 {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--black);
-      margin-bottom: 8px;
-    }
-    p {
-      font-size: 14px;
-      color: var(--gray-dark);
-      line-height: 1.65;
-      margin-bottom: 12px;
-    }
-    .question-label {
-      display: inline-block;
-      font-size: 10px;
-      font-weight: 700;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--white);
-      background: var(--blue);
-      padding: 3px 10px;
-      border-radius: 4px;
-      margin-bottom: 10px;
-    }
-    .question-text {
-      font-size: 16px;
-      font-weight: 600;
-      color: var(--black);
-      line-height: 1.5;
-    }
-
-    /* ── Slider ── */
-    .slider-wrap {
-      margin: 20px 0 8px;
-    }
-    .slider-row {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
+    .srow { display:flex; align-items:center; gap:12px; margin:18px 0 6px; }
     input[type=range] {
-      flex: 1;
-      -webkit-appearance: none;
-      height: 6px;
-      border-radius: 4px;
-      background: linear-gradient(to right, var(--turquoise) 0%, var(--turquoise) var(--pct, 20%), #D0D0CE var(--pct, 20%));
-      outline: none;
-      cursor: pointer;
+      flex:1; -webkit-appearance:none; height:6px; border-radius:4px; outline:none; cursor:pointer;
+      background:linear-gradient(to right, var(--sc,var(--bl)) 0%, var(--sc,var(--bl)) var(--pct,20%), #D0D0CE var(--pct,20%));
     }
-    input[type=range]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 22px;
-      height: 22px;
-      border-radius: 50%;
-      background: var(--blue);
-      border: 3px solid var(--white);
-      box-shadow: 0 1px 4px rgba(0,0,0,0.18);
-      cursor: pointer;
-    }
-    input[type=range]::-moz-range-thumb {
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: var(--blue);
-      border: 3px solid var(--white);
-      cursor: pointer;
-    }
-    .price-display {
-      font-size: 28px;
-      font-weight: 700;
-      color: var(--blue);
-      min-width: 80px;
-      text-align: right;
-    }
-    .slider-ticks {
-      display: flex;
-      justify-content: space-between;
-      font-size: 11px;
-      color: var(--gray-mid);
-      margin-top: 4px;
-      padding: 0 2px;
-    }
-    .hint {
-      font-size: 12px;
-      color: #999;
-      margin-top: 6px;
-      line-height: 1.5;
-    }
+    input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:22px; height:22px; border-radius:50%; background:var(--sc,var(--bl)); border:3px solid #fff; box-shadow:0 1px 4px rgba(0,0,0,.18); cursor:pointer; }
+    input[type=range]::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:var(--sc,var(--bl)); border:3px solid #fff; cursor:pointer; }
+    .pbig { font-size:30px; font-weight:700; min-width:82px; text-align:right; }
+    .pbl { color:var(--bl); } .ptq { color:var(--tq); }
+    .ticks { display:flex; justify-content:space-between; font-size:11px; color:var(--gm); }
 
-    /* ── Buttons ── */
-    .btn {
-      display: inline-block;
-      padding: 11px 24px;
-      border-radius: 8px;
-      border: 2px solid var(--blue);
-      background: transparent;
-      color: var(--blue);
-      font-family: 'Poppins', sans-serif;
-      font-size: 14px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.15s;
-      text-align: center;
-    }
-    .btn:hover { background: var(--blue); color: var(--white); }
-    .btn-primary {
-      background: var(--blue);
-      color: var(--white);
-    }
-    .btn-primary:hover { background: #0a27cc; border-color: #0a27cc; }
-    .btn-turquoise {
-      background: var(--turquoise);
-      color: var(--white);
-      border-color: var(--turquoise);
-    }
-    .btn-turquoise:hover { background: #00a8b8; border-color: #00a8b8; }
-    .btn-big {
-      width: 100%;
-      padding: 16px;
-      font-size: 16px;
-      border-radius: 10px;
-      margin-top: 8px;
-    }
-    .btn-row {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 16px;
-    }
+    .btn { display:inline-block; padding:11px 22px; border-radius:8px; border:2px solid var(--bl); background:transparent; color:var(--bl); font-family:'Poppins',sans-serif; font-size:14px; font-weight:600; cursor:pointer; transition:all .15s; }
+    .btn:hover { background:var(--bl); color:#fff; }
+    .btn.pr { background:var(--bl); color:#fff; }
+    .btn.pr:hover { background:#0a27cc; border-color:#0a27cc; }
+    .btn.tq { background:var(--tq); color:#fff; border-color:var(--tq); }
+    .btn.tq:hover { background:#00a8b8; border-color:#00a8b8; }
+    .btn.gh { border-color:#ccc; color:#777; }
+    .btn.gh:hover { background:#f0f0f0; color:#333; border-color:#ccc; }
+    .btn.wide { width:100%; padding:15px; font-size:15px; border-radius:10px; margin-top:6px; }
+    .brow { display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; }
 
-    /* ── Chips / responses collected ── */
-    .chips {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      margin-top: 12px;
-    }
-    .chip {
-      font-size: 12px;
-      font-weight: 600;
-      padding: 4px 12px;
-      border-radius: 20px;
-    }
-    .chip-demand {
-      background: #e6f7ff;
-      color: var(--blue);
-      border: 1px solid #99d6ff;
-    }
-    .chip-supply {
-      background: #e6fff8;
-      color: #006644;
-      border: 1px solid #5AFFC5;
-    }
-    .count-line {
-      font-size: 13px;
-      font-weight: 600;
-      color: var(--gray-dark);
-      margin-top: 10px;
-    }
+    .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; max-height:90px; overflow-y:auto; }
+    .chip  { font-size:12px; font-weight:600; padding:3px 11px; border-radius:20px; }
+    .chd   { background:#e8eeff; color:var(--bl); border:1px solid #aab8ff; }
+    .chs   { background:#e2fff7; color:#006644; border:1px solid #5AFFC5; }
 
-    /* ── Metrics ── */
-    .metrics {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 10px;
-      margin-bottom: 16px;
-    }
-    .metric {
-      background: var(--white);
-      border: 1px solid #e4e4e4;
-      border-radius: 10px;
-      padding: 14px 12px;
-      text-align: center;
-    }
-    .metric-label {
-      font-size: 11px;
-      color: var(--gray-dark);
-      margin-bottom: 4px;
-      font-weight: 400;
-    }
-    .metric-value {
-      font-size: 20px;
-      font-weight: 700;
-      color: var(--blue);
-    }
+    .metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
+    .metric  { background:#fff; border:1px solid #e4e4e4; border-radius:10px; padding:12px; text-align:center; }
+    .ml { font-size:10px; color:var(--gd); margin-bottom:3px; text-transform:uppercase; letter-spacing:.04em; }
+    .mv { font-size:21px; font-weight:700; color:var(--bl); }
 
-    /* ── Chart ── */
-    .chart-wrap {
-      position: relative;
-      width: 100%;
-      height: 300px;
-    }
-    .chart-legend {
-      display: flex;
-      gap: 16px;
-      font-size: 12px;
-      color: var(--gray-dark);
-      margin-top: 10px;
-      padding-left: 4px;
-    }
-    .legend-dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 2px;
-      display: inline-block;
-      margin-right: 5px;
-    }
+    .chart-box  { background:#fff; border:1px solid #e4e4e4; border-radius:12px; padding:18px; margin-bottom:14px; }
+    .chart-wrap { position:relative; width:100%; height:290px; }
+    .legend     { display:flex; gap:16px; font-size:12px; color:var(--gd); margin-top:10px; }
+    .ldot       { width:10px; height:10px; border-radius:2px; display:inline-block; margin-right:4px; }
 
-    /* ── Equilibrium box ── */
-    .eq-box {
-      background: linear-gradient(135deg, #eaf9fb 0%, #f0f4ff 100%);
-      border: 1.5px solid var(--turquoise);
-      border-radius: 10px;
-      padding: 18px 20px;
-      margin-top: 14px;
-    }
-    .eq-box h3 { color: var(--blue); margin-bottom: 6px; }
-    .eq-box p { color: #333; margin-bottom: 0; font-size: 14px; }
+    .eqbox { background:linear-gradient(135deg,#eafbfc,#eff2ff); border:1.5px solid var(--tq); border-radius:10px; padding:16px 18px; margin-bottom:14px; }
+    .eqbox h3 { color:var(--bl); margin-bottom:5px; }
+    .eqbox p  { margin-bottom:0; font-size:13px; color:#333; }
 
-    /* ── Welcome hero ── */
-    .hero {
-      background: var(--white);
-      border-radius: 14px;
-      border: 1px solid #e4e4e4;
-      padding: 36px 28px;
-      margin-bottom: 20px;
-      position: relative;
-      overflow: hidden;
-    }
-    .hero::before {
-      content: '';
-      position: absolute;
-      top: -30px; right: -30px;
-      width: 120px; height: 120px;
-      border: 18px solid var(--turquoise);
-      border-radius: 50%;
-      opacity: 0.12;
-    }
-    .hero::after {
-      content: '';
-      position: absolute;
-      bottom: -20px; left: 60px;
-      width: 80px; height: 80px;
-      border: 12px solid var(--blue);
-      opacity: 0.07;
-      transform: rotate(30deg);
-    }
+    .chkc { width:56px; height:56px; border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 14px; }
 
-    /* ── Confirmation screen ── */
-    .confirm-icon {
-      width: 60px;
-      height: 60px;
-      border-radius: 50%;
-      background: var(--mint);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      margin: 0 auto 16px;
-    }
-    .confirm-icon svg { width: 28px; height: 28px; }
-    .confirm-center { text-align: center; padding: 12px 0; }
+    .hero { background:#fff; border-radius:14px; border:1px solid #e4e4e4; padding:32px 24px; margin-bottom:18px; position:relative; overflow:hidden; }
+    .hero::before { content:''; position:absolute; top:-28px; right:-28px; width:110px; height:110px; border:16px solid var(--tq); border-radius:50%; opacity:.1; }
 
-    /* ── Decorative circuit lines ── */
-    .circuit-bg {
-      position: absolute;
-      top: 0; left: 0;
-      width: 100%; height: 100%;
-      pointer-events: none;
-      opacity: 0.04;
-      z-index: 0;
-    }
+    .tabs   { display:flex; border:1px solid #e4e4e4; border-radius:8px; overflow:hidden; margin-bottom:14px; }
+    .tabbtn { flex:1; padding:9px 4px; font-family:'Poppins',sans-serif; font-size:12px; font-weight:600; border:none; cursor:pointer; background:#f4f4f4; color:#777; transition:all .15s; }
+    .tabbtn.active { background:var(--bl); color:#fff; }
 
-    /* ── Divider ── */
-    .divider {
-      border: none;
-      border-top: 1px solid #ebebeb;
-      margin: 20px 0;
-    }
+    .dtable { width:100%; border-collapse:collapse; font-size:13px; }
+    .dtable th { background:#f4f4f4; padding:7px 10px; text-align:left; font-size:11px; text-transform:uppercase; letter-spacing:.04em; color:#777; }
+    .dtable td { padding:7px 10px; border-bottom:1px solid #f0f0f0; }
+    .tdd { color:var(--bl); font-weight:600; } .tds { color:#006644; font-weight:600; }
+    hr { border:none; border-top:1px solid #ebebeb; margin:18px 0; }
 
-    /* ── Host panel specific ── */
-    .host-bar {
-      background: var(--blue);
-      color: var(--white);
-      text-align: center;
-      padding: 6px;
-      font-size: 12px;
-      font-weight: 600;
-      letter-spacing: 0.05em;
-    }
-    .data-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-      margin-top: 8px;
-    }
-    .data-table th {
-      background: var(--gray-light);
-      padding: 8px 10px;
-      text-align: left;
-      font-weight: 600;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--gray-dark);
-    }
-    .data-table td {
-      padding: 7px 10px;
-      border-bottom: 1px solid #f0f0f0;
-      color: #333;
-    }
-    .tag-d { color: var(--blue); font-weight: 600; }
-    .tag-s { color: #006644; font-weight: 600; }
-
-    /* ── Responsive ── */
-    @media (max-width: 480px) {
-      .metrics { grid-template-columns: repeat(2, 1fr); }
-      h1 { font-size: 22px; }
-      .price-display { font-size: 24px; }
-    }
+    @media(max-width:480px){ .metrics { grid-template-columns:repeat(2,1fr); } h1 { font-size:21px; } .pbig { font-size:24px; } }
   </style>
 </head>
 <body>
 
-<!-- HOST BAR — only visible in host mode -->
-<div class="host-bar" id="host-bar" style="display:none">🎛️ HOST / INSTRUCTOR VIEW</div>
+<div class="hbar" id="hbar">🎛️ Instructor / Host View</div>
 
-<!-- HEADER -->
 <div class="header">
-  <div class="logo-wrap">
-    <!-- ODCE Logo Solid — from assets/Logo_solid.svg -->
+  <div class="logo-w">
     <svg class="logo-svg" viewBox="0 0 96.605103 82.199448" xmlns="http://www.w3.org/2000/svg">
       <g transform="translate(117.23172,-149.41432)">
-        <path style="fill:none;fill-opacity:1;stroke:#143aff;stroke-width:1.5875;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:none;stroke-opacity:1"
+        <path style="fill:none;stroke:#143aff;stroke-width:1.5875;stroke-linecap:round;stroke-linejoin:round;"
           d="m -116.43796,230.55898 59.621691,0.26104 h 6.8089 l 27.00638,-23.65599 v -50.64865 l -38.93207,0.22247 -54.504901,21.22023 z"/>
-        <g aria-label="ODCE" style="font-weight:bold;font-size:19.7556px;line-height:0.8;font-family:'BC Novatica TEST';letter-spacing:-0.5715px;fill:#143aff;stroke-width:0.539294;stroke-linecap:round">
+        <g style="fill:#143aff;">
           <path d="m -102.06223,223.39662 c 4.504274,0 7.270058,-2.6275 7.270058,-7.32933 0,-4.70183 -2.765784,-7.32933 -7.270058,-7.32933 -4.52404,0 -7.28982,2.6275 -7.28982,7.32933 0,4.70183 2.76578,7.32933 7.28982,7.32933 z m 0,-3.14114 c -2.23239,0 -3.65479,-1.56069 -3.65479,-4.18819 0,-2.62749 1.4224,-4.18819 3.65479,-4.18819 2.212624,0 3.635027,1.5607 3.635027,4.18819 0,2.6275 -1.422403,4.18819 -3.635027,4.18819 z"/>
           <path d="m -93.783207,223.12004 h 6.183503 c 3.753564,0 6.795927,-1.89654 6.795927,-7.05275 0,-5.15621 -3.042363,-7.05275 -6.795927,-7.05275 h -6.183503 z m 5.294501,-3.12138 h -1.857026 v -7.86273 h 1.857026 c 3.239919,0 4.049898,1.34338 4.049898,3.93136 0,2.58799 -0.809979,3.93137 -4.049898,3.93137 z"/>
           <path d="m -73.05818,223.39662 c 3.101629,0 6.440326,-1.81752 6.637882,-5.84766 h -3.654786 c -0.217312,1.85703 -1.698982,2.70652 -2.983096,2.70652 -2.15336,0 -3.496741,-1.44216 -3.496741,-4.20794 0,-2.72628 1.343381,-4.16844 3.496741,-4.16844 1.284114,0 2.78554,0.82974 2.983096,2.70652 h 3.654786 c -0.197556,-4.0499 -3.536253,-5.84766 -6.637882,-5.84766 -4.286965,0 -7.131771,2.54848 -7.131771,7.30958 0,4.80061 2.844806,7.34908 7.131771,7.34908 z"/>
@@ -444,526 +149,365 @@
       </g>
     </svg>
     <div>
-      <div class="header-title">Market Curves</div>
-      <div class="header-sub">Introduction to Management · TUHH</div>
+      <div class="hdr-t">Market Curves</div>
+      <div class="hdr-s">Introduction to Management · TUHH</div>
     </div>
   </div>
-  <div class="phase-badge" id="phase-badge">Round 1</div>
+  <div style="display:flex;align-items:center;gap:10px;">
+    <span style="font-size:12px;color:#aaa;" id="conn-lbl"><span class="dot" id="ldot"></span>connecting…</span>
+    <div class="badge" id="pbadge">Round 1</div>
+  </div>
 </div>
 
-<!-- ═══════════════════════════════════════════
-     PAGE: WELCOME
-═══════════════════════════════════════════ -->
+
+<!-- WELCOME -->
 <div class="page active" id="page-welcome">
   <div class="container">
     <div class="hero">
       <h1>Building real<br>market curves</h1>
-      <p style="margin-top:10px;font-size:15px;">Two quick questions. Your answers will be aggregated with your classmates' to build real supply and demand curves — live, in this room.</p>
-      <div style="display:flex;gap:20px;margin:20px 0 24px;flex-wrap:wrap;">
-        <div style="display:flex;align-items:center;gap:8px;">
-          <div style="width:10px;height:10px;border-radius:50%;background:var(--blue);flex-shrink:0;"></div>
-          <span style="font-size:13px;color:#444;"><strong>Round 1:</strong> Your demand (now)</span>
+      <p style="margin-top:10px;font-size:14px;">Two questions. Your answers go live to a shared chart — together with your classmates' — to build real demand and supply curves.</p>
+      <div style="display:flex;flex-direction:column;gap:8px;margin:18px 0 22px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="width:28px;height:28px;border-radius:50%;background:var(--bl);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:13px;flex-shrink:0;">1</div>
+          <span style="font-size:13px;color:#333;"><strong>Round 1 — now:</strong> Max you'd pay for a caffeinated drink?</span>
         </div>
-        <div style="display:flex;align-items:center;gap:8px;">
-          <div style="width:10px;height:10px;border-radius:50%;background:var(--turquoise);flex-shrink:0;"></div>
-          <span style="font-size:13px;color:#444;"><strong>Round 2:</strong> Your supply (later)</span>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <div style="width:28px;height:28px;border-radius:50%;background:var(--tq);display:flex;align-items:center;justify-content:center;color:#fff;font-weight:700;font-size:13px;flex-shrink:0;">2</div>
+          <span style="font-size:13px;color:#333;"><strong>Round 2 — later:</strong> Min you'd accept to sell one?</span>
         </div>
       </div>
-      <button class="btn btn-primary btn-big" onclick="gotoPage('page-demand')">Start Round 1 — Demand →</button>
-    </div>
-
-    <div class="card card-accent">
-      <h3>How it works</h3>
-      <p style="margin-bottom:0">Use the slider to pick your value, then press Submit. Your instructor will show the aggregated curve to the class. No names — only prices.</p>
+      <button class="btn pr wide" onclick="goto('page-demand')">Start Round 1 →</button>
     </div>
   </div>
 </div>
 
-<!-- ═══════════════════════════════════════════
-     PAGE: DEMAND INPUT
-═══════════════════════════════════════════ -->
+
+<!-- DEMAND INPUT -->
 <div class="page" id="page-demand">
   <div class="container">
-    <div class="card card-accent" style="margin-bottom:20px;">
-      <div class="question-label">Q — Buyers</div>
-      <div class="question-text">What is the maximum price (€) you would be willing to pay for ONE caffeinated drink?</div>
+    <div class="card card-bl">
+      <div class="ql" style="background:var(--bl);">Q — Buyers</div>
+      <div class="qt">What is the maximum price (€) you would be willing to pay for ONE caffeinated drink?</div>
     </div>
-
     <div class="card">
-      <div class="slider-wrap">
-        <div class="slider-row">
-          <input type="range" id="d-slider" min="0" max="15" step="0.5" value="3.0"
-            oninput="updateSlider('d-slider','d-val')" style="--pct:20%">
-          <span class="price-display" id="d-val">€3.00</span>
-        </div>
-        <div class="slider-ticks">
-          <span>€0</span><span>€3</span><span>€6</span><span>€9</span><span>€12</span><span>€15</span>
-        </div>
+      <div class="srow">
+        <input type="range" id="d-sl" min="0" max="15" step="0.5" value="3.0"
+          style="--sc:var(--bl);" oninput="syncSl('d-sl','d-vl')">
+        <span class="pbig pbl" id="d-vl">€3.00</span>
       </div>
-      <p class="hint">At any price above this, you'd rather go without. Drag to your honest maximum.</p>
+      <div class="ticks"><span>€0</span><span>€3</span><span>€6</span><span>€9</span><span>€12</span><span>€15</span></div>
+      <p class="hint">At any price above this, you'd rather go without. Be honest — no names are recorded.</p>
     </div>
-
-    <button class="btn btn-primary btn-big" onclick="submitDemand()">Submit my answer →</button>
+    <button class="btn pr wide" id="d-btn" onclick="submitDemand()">Submit my answer →</button>
   </div>
 </div>
 
-<!-- ═══════════════════════════════════════════
-     PAGE: DEMAND CONFIRMED
-═══════════════════════════════════════════ -->
+
+<!-- DEMAND DONE -->
 <div class="page" id="page-demand-done">
   <div class="container">
-    <div class="card" style="text-align:center;padding:36px 24px;">
-      <div class="confirm-icon" style="margin:0 auto 16px;">
-        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M5 12l4 4L19 7" stroke="#006644" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+    <div class="card" style="text-align:center;padding:36px 20px;">
+      <div class="chkc" style="background:var(--mint);">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M5 12l4 4L19 7" stroke="#006644" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
       <h2>Answer submitted!</h2>
-      <p style="margin-top:6px;">Your max willingness to pay: <strong id="d-submitted" style="color:var(--blue);"></strong></p>
-      <p style="color:#999;font-size:13px;">Wait for your instructor. Round 2 — Supply — will open later in the lecture.</p>
+      <p style="margin-top:6px;">Your max willingness to pay: <strong id="d-recap" style="color:var(--bl);font-size:18px;"></strong></p>
+      <p style="color:#aaa;font-size:12px;margin-bottom:0;">Wait for your instructor before continuing to Round 2.</p>
     </div>
-
-    <div class="card card-accent">
+    <div class="card card-tq">
       <h3>What happens next</h3>
-      <p style="margin-bottom:0">Your instructor will now show the class demand curve built from everyone's answers. Later, you'll add your supply answer to complete the market.</p>
+      <p style="margin-bottom:0;">Your instructor will now show the demand curve to the class. Come back here when they open Round 2 — Supply.</p>
     </div>
-
-    <button class="btn btn-turquoise btn-big" onclick="gotoPage('page-supply')" style="margin-top:8px;">
-      Continue to Round 2 — Supply →
-    </button>
-    <p style="text-align:center;font-size:12px;color:#aaa;margin-top:10px;">Only proceed when your instructor says so</p>
+    <button class="btn tq wide" onclick="goto('page-supply')">Continue to Round 2 — Supply →</button>
+    <p style="text-align:center;font-size:11px;color:#bbb;margin-top:8px;">Only proceed when your instructor says so</p>
   </div>
 </div>
 
-<!-- ═══════════════════════════════════════════
-     PAGE: SUPPLY INPUT
-═══════════════════════════════════════════ -->
+
+<!-- SUPPLY INPUT -->
 <div class="page" id="page-supply">
   <div class="container">
-    <div class="card card-accent" style="border-color:var(--turquoise);margin-bottom:20px;">
-      <div class="question-label" style="background:var(--turquoise);">Q — Sellers</div>
-      <div class="question-text">What is the minimum price (€) at which you would be willing to sell ONE caffeinated drink?</div>
+    <div class="card" style="border-left:4px solid var(--tq);">
+      <div class="ql" style="background:var(--tq);">Q — Sellers</div>
+      <div class="qt">What is the minimum price (€) at which you would be willing to sell ONE caffeinated drink?</div>
     </div>
-
     <div class="card">
-      <div class="slider-wrap">
-        <div class="slider-row">
-          <input type="range" id="s-slider" min="0" max="15" step="0.5" value="3.0"
-            oninput="updateSlider('s-slider','s-val')" style="--pct:20%">
-          <span class="price-display" id="s-val" style="color:var(--turquoise);">€3.00</span>
-        </div>
-        <div class="slider-ticks">
-          <span>€0</span><span>€3</span><span>€6</span><span>€9</span><span>€12</span><span>€15</span>
-        </div>
+      <div class="srow">
+        <input type="range" id="s-sl" min="0" max="15" step="0.5" value="3.0"
+          style="--sc:var(--tq);" oninput="syncSl('s-sl','s-vl')">
+        <span class="pbig ptq" id="s-vl">€3.00</span>
       </div>
-      <p class="hint">At any price below this, it's not worth your effort or cost. Drag to your honest minimum.</p>
+      <div class="ticks"><span>€0</span><span>€3</span><span>€6</span><span>€9</span><span>€12</span><span>€15</span></div>
+      <p class="hint">At any price below this, it's not worth your time or cost. Be honest — no names are recorded.</p>
     </div>
-
-    <button class="btn btn-turquoise btn-big" onclick="submitSupply()">Submit my answer →</button>
+    <button class="btn tq wide" id="s-btn" onclick="submitSupply()">Submit my answer →</button>
   </div>
 </div>
 
-<!-- ═══════════════════════════════════════════
-     PAGE: SUPPLY CONFIRMED
-═══════════════════════════════════════════ -->
+
+<!-- SUPPLY DONE -->
 <div class="page" id="page-supply-done">
   <div class="container">
-    <div class="card" style="text-align:center;padding:36px 24px;">
-      <div class="confirm-icon" style="background:var(--turquoise);margin:0 auto 16px;">
-        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-          <path d="M5 12l4 4L19 7" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
+    <div class="card" style="text-align:center;padding:36px 20px;">
+      <div class="chkc" style="background:var(--tq);">
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none"><path d="M5 12l4 4L19 7" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
       <h2>Both answers in!</h2>
-      <p style="margin-top:6px;">
-        Max WTP: <strong id="s-d-recap" style="color:var(--blue);"></strong> &nbsp;·&nbsp;
-        Min sell: <strong id="s-submitted" style="color:#006644;"></strong>
-      </p>
-      <p style="color:#999;font-size:13px;">Wait for your instructor to reveal the market equilibrium.</p>
+      <p style="margin-top:6px;">Max WTP: <strong id="done-d" style="color:var(--bl);"></strong> &nbsp;·&nbsp; Min sell: <strong id="done-s" style="color:#006644;"></strong></p>
+      <p style="color:#aaa;font-size:12px;margin-bottom:0;">Wait for your instructor to reveal the market equilibrium.</p>
     </div>
   </div>
 </div>
 
 
-<!-- ═══════════════════════════════════════════
-     HOST PANEL (?host=true)
-═══════════════════════════════════════════ -->
+<!-- HOST PANEL -->
 <div class="page" id="page-host">
   <div class="container">
-
-    <div class="metrics" id="host-metrics"></div>
-
-    <!-- Tabs -->
-    <div style="display:flex;gap:0;border:1px solid #e4e4e4;border-radius:8px;overflow:hidden;margin-bottom:16px;">
-      <button class="host-tab active" id="tab-collect" onclick="hostTab('collect')"
-        style="flex:1;padding:9px;font-family:Poppins,sans-serif;font-size:13px;font-weight:600;border:none;background:var(--blue);color:white;cursor:pointer;">
-        Collect data
-      </button>
-      <button class="host-tab" id="tab-demand-curve" onclick="hostTab('demand-curve')"
-        style="flex:1;padding:9px;font-family:Poppins,sans-serif;font-size:13px;font-weight:600;border:none;background:#f4f4f4;color:#555;cursor:pointer;">
-        Demand curve
-      </button>
-      <button class="host-tab" id="tab-both-curves" onclick="hostTab('both-curves')"
-        style="flex:1;padding:9px;font-family:Poppins,sans-serif;font-size:13px;font-weight:600;border:none;background:#f4f4f4;color:#555;cursor:pointer;">
-        Both curves
-      </button>
-      <button class="host-tab" id="tab-data" onclick="hostTab('data')"
-        style="flex:1;padding:9px;font-family:Poppins,sans-serif;font-size:13px;font-weight:600;border:none;background:#f4f4f4;color:#555;cursor:pointer;">
-        Raw data
-      </button>
+    <div class="metrics">
+      <div class="metric"><div class="ml">Demand entries</div><div class="mv" id="m-d">0</div></div>
+      <div class="metric"><div class="ml">Supply entries</div><div class="mv" id="m-s">0</div></div>
+      <div class="metric"><div class="ml">Avg max WTP</div><div class="mv" id="m-avg">—</div></div>
     </div>
 
-    <!-- Collect tab -->
-    <div id="host-collect" class="host-panel-section">
-      <div class="card card-accent">
-        <h3>Add demand entry (Round 1)</h3>
-        <p style="font-size:13px;margin-bottom:12px;">Enter each student's max willingness to pay. Or have students use the student link and entries appear here automatically via localStorage.</p>
+    <div class="tabs">
+      <button class="tabbtn active" id="tab-collect" onclick="hostTab('collect')">Collect</button>
+      <button class="tabbtn"        id="tab-demand"  onclick="hostTab('demand')">Demand</button>
+      <button class="tabbtn"        id="tab-both"    onclick="hostTab('both')">Both curves</button>
+      <button class="tabbtn"        id="tab-raw"     onclick="hostTab('raw')">Data</button>
+    </div>
+
+    <div id="panel-collect">
+      <div class="card card-bl">
+        <h3>Add demand entry manually</h3>
+        <p style="font-size:12px;margin-bottom:10px;">Students on their phones sync automatically. Use this if someone has no device.</p>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <input type="range" id="h-d-slider" min="0" max="15" step="0.5" value="3.0"
-            oninput="updateSlider('h-d-slider','h-d-val')" style="flex:1;min-width:180px;">
-          <span style="font-size:20px;font-weight:700;color:var(--blue);min-width:58px;" id="h-d-val">€3.00</span>
-          <button class="btn btn-primary" onclick="hostAddDemand()" style="padding:9px 18px;">Add</button>
+          <input type="range" id="hd-sl" min="0" max="15" step="0.5" value="3.0"
+            style="--sc:var(--bl);flex:1;min-width:160px;" oninput="syncSl('hd-sl','hd-vl')">
+          <span style="font-size:20px;font-weight:700;color:var(--bl);min-width:60px;" id="hd-vl">€3.00</span>
+          <button class="btn pr" style="padding:9px 16px;" onclick="hostAdd('demand')">Add</button>
         </div>
-        <div class="chips" id="h-demand-chips"></div>
+        <div class="chips" id="h-d-chips"></div>
       </div>
-
-      <div class="card" style="border-color:var(--turquoise);">
-        <h3>Add supply entry (Round 2)</h3>
-        <p style="font-size:13px;margin-bottom:12px;">Enter each student's minimum sell price.</p>
+      <div class="card" style="border-left:4px solid var(--tq);">
+        <h3>Add supply entry manually</h3>
+        <p style="font-size:12px;margin-bottom:10px;">Use for Round 2.</p>
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
-          <input type="range" id="h-s-slider" min="0" max="15" step="0.5" value="3.0"
-            oninput="updateSlider('h-s-slider','h-s-val')" style="flex:1;min-width:180px;">
-          <span style="font-size:20px;font-weight:700;color:var(--turquoise);min-width:58px;" id="h-s-val">€3.00</span>
-          <button class="btn btn-turquoise" onclick="hostAddSupply()" style="padding:9px 18px;">Add</button>
+          <input type="range" id="hs-sl" min="0" max="15" step="0.5" value="3.0"
+            style="--sc:var(--tq);flex:1;min-width:160px;" oninput="syncSl('hs-sl','hs-vl')">
+          <span style="font-size:20px;font-weight:700;color:var(--tq);min-width:60px;" id="hs-vl">€3.00</span>
+          <button class="btn tq" style="padding:9px 16px;" onclick="hostAdd('supply')">Add</button>
         </div>
-        <div class="chips" id="h-supply-chips"></div>
+        <div class="chips" id="h-s-chips"></div>
       </div>
-
-      <div class="btn-row">
-        <button class="btn" onclick="resetAll()">🗑 Reset all data</button>
-        <button class="btn" onclick="exportCSV()">↓ Export CSV</button>
+      <div class="brow">
+        <button class="btn gh" onclick="confirmReset()">🗑 Reset all data</button>
+        <button class="btn gh" onclick="exportCSV()">↓ Export CSV</button>
       </div>
     </div>
 
-    <!-- Demand curve tab -->
-    <div id="host-demand-curve" class="host-panel-section" style="display:none;">
-      <div class="card">
-        <div class="chart-wrap">
-          <canvas id="host-d-chart"></canvas>
-        </div>
-        <div class="chart-legend">
-          <span><span class="legend-dot" style="background:#143AFF;"></span>Demand — students willing to buy at each price</span>
-        </div>
+    <div id="panel-demand" style="display:none;">
+      <div class="chart-box">
+        <div class="chart-wrap"><canvas id="chart-d"></canvas></div>
+        <div class="legend"><span><span class="ldot" style="background:var(--bl);"></span>Demand — students willing to buy at each price</span></div>
       </div>
-      <div class="eq-box" id="d-stats-box"></div>
+      <div class="eqbox" id="d-summary"><h3 style="color:var(--bl);">Waiting for responses…</h3></div>
     </div>
 
-    <!-- Both curves tab -->
-    <div id="host-both-curves" class="host-panel-section" style="display:none;">
-      <div class="card">
-        <div class="chart-wrap">
-          <canvas id="host-both-chart"></canvas>
-        </div>
-        <div class="chart-legend">
-          <span><span class="legend-dot" style="background:#143AFF;"></span>Demand</span>
-          <span><span class="legend-dot" style="background:#00C1D4;"></span>Supply</span>
+    <div id="panel-both" style="display:none;">
+      <div class="chart-box">
+        <div class="chart-wrap"><canvas id="chart-both"></canvas></div>
+        <div class="legend">
+          <span><span class="ldot" style="background:var(--bl);"></span>Demand</span>
+          <span><span class="ldot" style="background:var(--tq);"></span>Supply</span>
         </div>
       </div>
-      <div class="eq-box" id="eq-box">
+      <div class="eqbox">
         <h3>Equilibrium</h3>
-        <p id="eq-text" style="margin-bottom:0;"></p>
+        <p id="eq-text" style="margin-bottom:0;">Waiting for supply data…</p>
       </div>
     </div>
 
-    <!-- Raw data tab -->
-    <div id="host-data" class="host-panel-section" style="display:none;">
+    <div id="panel-raw" style="display:none;">
       <div class="card">
         <h3>All entries</h3>
         <div style="overflow-x:auto;">
-          <table class="data-table" id="data-table">
+          <table class="dtable">
             <thead><tr><th>#</th><th>Type</th><th>Price</th></tr></thead>
-            <tbody id="data-tbody"></tbody>
+            <tbody id="raw-body"></tbody>
           </table>
         </div>
       </div>
     </div>
-
   </div>
 </div>
 
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
 <script>
-const STORAGE_KEY = 'odce_marketcurves_v1';
-const PRICES = [];
-for (let p = 0; p <= 15; p += 0.5) PRICES.push(parseFloat(p.toFixed(1)));
+let demand=[], supply=[], myWTP=null, chartD=null, chartB=null, activeTab='collect';
+const PRICES=[];
+for(let p=0;p<=15;p+=0.5) PRICES.push(parseFloat(p.toFixed(1)));
+const isHost=new URLSearchParams(location.search).get('host')==='true';
 
-let demandEntries = [];
-let supplyEntries = [];
-let myWTP = null;
-let myWTS = null;
-let hostDChart = null, hostBothChart = null;
-
-const isHost = new URLSearchParams(window.location.search).get('host') === 'true';
-
-// ── Init ──
-window.addEventListener('DOMContentLoaded', () => {
-  loadFromStorage();
-  if (isHost) {
-    document.getElementById('host-bar').style.display = 'block';
-    document.getElementById('phase-badge').textContent = 'Host';
-    document.getElementById('phase-badge').style.background = 'var(--blue)';
-    gotoPage('page-host');
-    renderHostMetrics();
-    renderHostChips();
+window.addEventListener('DOMContentLoaded',()=>{
+  initSliders();
+  if(isHost){
+    document.getElementById('hbar').style.display='block';
+    document.getElementById('pbadge').textContent='Host';
+    document.getElementById('pbadge').classList.add('hm');
+    goto('page-host');
   }
+  if(window.fbReady) connectFb();
+  else document.addEventListener('fb-ready',connectFb,{once:true});
 });
 
-function loadFromStorage() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const d = JSON.parse(raw);
-      demandEntries = d.demand || [];
-      supplyEntries = d.supply || [];
-    }
-  } catch(e) {}
+function connectFb(){
+  window.fbListen(({demand:d,supply:s})=>{
+    demand=d; supply=s;
+    setConn(true); refreshAll();
+  });
 }
 
-function saveToStorage() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify({ demand: demandEntries, supply: supplyEntries }));
+function setConn(ok){
+  document.getElementById('ldot').className='dot'+(ok?' on':'');
+  document.getElementById('conn-lbl').innerHTML=`<span class="dot${ok?' on':''}"></span>${ok?'Live':'Offline'}`;
 }
 
-// ── Navigation ──
-function gotoPage(id) {
-  document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+function goto(id){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.getElementById(id).classList.add('active');
-  const badges = { 'page-welcome':'Round 1','page-demand':'Round 1 — Demand','page-demand-done':'Round 1 done',
-    'page-supply':'Round 2 — Supply','page-supply-done':'Complete','page-host':'Host' };
-  document.getElementById('phase-badge').textContent = badges[id] || '';
+  const L={'page-welcome':'Round 1','page-demand':'Round 1','page-demand-done':'Submitted','page-supply':'Round 2','page-supply-done':'Done','page-host':'Host'};
+  document.getElementById('pbadge').textContent=L[id]||'';
   window.scrollTo(0,0);
 }
 
-// ── Slider update ──
-function updateSlider(sliderId, valId) {
-  const v = parseFloat(document.getElementById(sliderId).value);
-  document.getElementById(valId).textContent = '€' + v.toFixed(2);
-  const pct = (v / 15 * 100).toFixed(1) + '%';
-  document.getElementById(sliderId).style.setProperty('--pct', pct);
+function syncSl(sid,vid){
+  const v=parseFloat(document.getElementById(sid).value);
+  document.getElementById(sid).style.setProperty('--pct',(v/15*100).toFixed(1)+'%');
+  document.getElementById(vid).textContent='€'+v.toFixed(2);
 }
 
-// ── Student: submit demand ──
-function submitDemand() {
-  myWTP = parseFloat(document.getElementById('d-slider').value);
-  demandEntries.push(myWTP);
-  saveToStorage();
-  document.getElementById('d-submitted').textContent = '€' + myWTP.toFixed(2);
-  gotoPage('page-demand-done');
+function initSliders(){
+  [['d-sl','d-vl'],['s-sl','s-vl'],['hd-sl','hd-vl'],['hs-sl','hs-vl']].forEach(([s,v])=>{
+    if(document.getElementById(s)) syncSl(s,v);
+  });
 }
 
-// ── Student: submit supply ──
-function submitSupply() {
-  myWTS = parseFloat(document.getElementById('s-slider').value);
-  supplyEntries.push(myWTS);
-  saveToStorage();
-  document.getElementById('s-submitted').textContent = '€' + myWTS.toFixed(2);
-  document.getElementById('s-d-recap').textContent = myWTP ? '€' + myWTP.toFixed(2) : '—';
-  gotoPage('page-supply-done');
+function submitDemand(){
+  const v=parseFloat(document.getElementById('d-sl').value);
+  myWTP=v;
+  document.getElementById('d-recap').textContent='€'+v.toFixed(2);
+  document.getElementById('d-btn').disabled=true;
+  window.fbPush('demand',v);
+  goto('page-demand-done');
 }
 
-// ── Host: add entries manually ──
-function hostAddDemand() {
-  const v = parseFloat(document.getElementById('h-d-slider').value);
-  demandEntries.push(v);
-  saveToStorage();
-  renderHostMetrics();
-  renderHostChips();
-  if (hostDChart) refreshDemandChart();
-  if (hostBothChart) refreshBothChart();
+function submitSupply(){
+  const v=parseFloat(document.getElementById('s-sl').value);
+  document.getElementById('done-d').textContent=myWTP?'€'+myWTP.toFixed(2):'—';
+  document.getElementById('done-s').textContent='€'+v.toFixed(2);
+  document.getElementById('s-btn').disabled=true;
+  window.fbPush('supply',v);
+  goto('page-supply-done');
 }
 
-function hostAddSupply() {
-  const v = parseFloat(document.getElementById('h-s-slider').value);
-  supplyEntries.push(v);
-  saveToStorage();
-  renderHostMetrics();
-  renderHostChips();
-  if (hostBothChart) refreshBothChart();
+function hostAdd(type){
+  const v=parseFloat(document.getElementById(type==='demand'?'hd-sl':'hs-sl').value);
+  window.fbPush(type,v);
 }
 
-function renderHostChips() {
-  const dc = document.getElementById('h-demand-chips');
-  dc.innerHTML = [...demandEntries].reverse().slice(0,30).map(v =>
-    `<span class="chip chip-demand">€${v.toFixed(2)}</span>`).join('');
-  const sc = document.getElementById('h-supply-chips');
-  sc.innerHTML = [...supplyEntries].reverse().slice(0,30).map(v =>
-    `<span class="chip chip-supply">€${v.toFixed(2)}</span>`).join('');
+function refreshAll(){
+  updateMetrics(); renderChips();
+  if(activeTab==='demand') buildChartD();
+  if(activeTab==='both')   buildChartB();
+  if(activeTab==='raw')    buildRaw();
 }
 
-function renderHostMetrics() {
-  const avgD = demandEntries.length ? (demandEntries.reduce((a,b)=>a+b,0)/demandEntries.length) : 0;
-  const avgS = supplyEntries.length ? (supplyEntries.reduce((a,b)=>a+b,0)/supplyEntries.length) : 0;
-  document.getElementById('host-metrics').innerHTML = `
-    <div class="metric"><div class="metric-label">Demand entries</div><div class="metric-value">${demandEntries.length}</div></div>
-    <div class="metric"><div class="metric-label">Supply entries</div><div class="metric-value">${supplyEntries.length}</div></div>
-    <div class="metric"><div class="metric-label">Avg. max WTP</div><div class="metric-value">${demandEntries.length ? '€'+avgD.toFixed(2) : '—'}</div></div>
-  `;
+function updateMetrics(){
+  document.getElementById('m-d').textContent=demand.length;
+  document.getElementById('m-s').textContent=supply.length;
+  document.getElementById('m-avg').textContent=demand.length?'€'+(demand.reduce((a,b)=>a+b,0)/demand.length).toFixed(2):'—';
 }
 
-// ── Curves ──
-function buildCurves() {
-  const dc = PRICES.map(p => demandEntries.filter(w => w >= p).length);
-  const sc = PRICES.map(p => supplyEntries.filter(w => w <= p).length);
-  return { dc, sc };
+function renderChips(){
+  document.getElementById('h-d-chips').innerHTML=[...demand].reverse().slice(0,50).map(v=>`<span class="chip chd">€${v.toFixed(2)}</span>`).join('');
+  document.getElementById('h-s-chips').innerHTML=[...supply].reverse().slice(0,50).map(v=>`<span class="chip chs">€${v.toFixed(2)}</span>`).join('');
 }
 
-function findEquilibrium(dc, sc) {
-  let bestPrice = PRICES[0], bestDiff = Infinity, eqQty = 0;
-  for (let i = 0; i < PRICES.length; i++) {
-    const diff = Math.abs(dc[i] - sc[i]);
-    if (diff < bestDiff) { bestDiff = diff; bestPrice = PRICES[i]; eqQty = Math.min(dc[i], sc[i]); }
+function curves(){
+  return{
+    dc:PRICES.map(p=>demand.filter(w=>w>=p).length),
+    sc:PRICES.map(p=>supply.filter(w=>w<=p).length)
+  };
+}
+
+function findEq(dc,sc){
+  let bp=PRICES[0],bd=Infinity,qty=0;
+  for(let i=0;i<PRICES.length;i++){
+    const d=Math.abs(dc[i]-sc[i]);
+    if(d<bd){bd=d;bp=PRICES[i];qty=Math.min(dc[i],sc[i]);}
   }
-  return { price: bestPrice, qty: eqQty, diff: bestDiff };
+  return{price:bp,qty,diff:bd};
 }
 
-// ── Host tab switching ──
-function hostTab(tab) {
-  ['collect','demand-curve','both-curves','data'].forEach(t => {
-    document.getElementById('host-' + t).style.display = 'none';
-    document.getElementById('tab-' + t).style.background = '#f4f4f4';
-    document.getElementById('tab-' + t).style.color = '#555';
-  });
-  document.getElementById('host-' + tab).style.display = 'block';
-  document.getElementById('tab-' + tab).style.background = 'var(--blue)';
-  document.getElementById('tab-' + tab).style.color = 'white';
-
-  if (tab === 'demand-curve') renderDemandCurveTab();
-  if (tab === 'both-curves') renderBothCurvesTab();
-  if (tab === 'data') renderDataTab();
-  renderHostMetrics();
-}
-
-function renderDemandCurveTab() {
-  const { dc } = buildCurves();
-  const avgD = demandEntries.length ? (demandEntries.reduce((a,b)=>a+b,0)/demandEntries.length).toFixed(2) : '—';
-  const maxD = demandEntries.length ? Math.max(...demandEntries).toFixed(2) : '—';
-  document.getElementById('d-stats-box').innerHTML = `
-    <h3 style="color:var(--blue)">Demand summary</h3>
-    <p style="margin-bottom:0">${demandEntries.length} responses. Average max WTP: <strong>€${avgD}</strong>. Highest: <strong>€${maxD}</strong>.</p>`;
-
-  if (hostDChart) hostDChart.destroy();
-  hostDChart = new Chart(document.getElementById('host-d-chart'), {
-    type: 'line',
-    data: {
-      labels: PRICES.map(p => '€' + p.toFixed(1)),
-      datasets: [{
-        label: 'Quantity demanded',
-        data: dc,
-        borderColor: '#143AFF',
-        backgroundColor: 'rgba(20,58,255,0.07)',
-        tension: 0.25,
-        pointRadius: 2,
-        fill: true,
-      }]
-    },
-    options: chartOptions('Price (€)', 'Students willing to buy')
-  });
-}
-
-function refreshDemandChart() {
-  const { dc } = buildCurves();
-  hostDChart.data.datasets[0].data = dc;
-  hostDChart.update();
-}
-
-function renderBothCurvesTab() {
-  const { dc, sc } = buildCurves();
-  const eq = findEquilibrium(dc, sc);
-  const avgD = demandEntries.length ? (demandEntries.reduce((a,b)=>a+b,0)/demandEntries.length).toFixed(2) : '—';
-  const avgS = supplyEntries.length ? (supplyEntries.reduce((a,b)=>a+b,0)/supplyEntries.length).toFixed(2) : '—';
-
-  document.getElementById('eq-text').innerHTML =
-    `At <strong>€${eq.price.toFixed(2)}</strong>, quantity demanded ≈ quantity supplied (${eq.qty} trades possible). ` +
-    `Average max WTP: <strong>€${avgD}</strong>. Average min sell price: <strong>€${avgS}</strong>. ` +
-    (eq.diff === 0 ? 'The market clears exactly.' : `Gap of ${eq.diff} unit(s) — a real market would adjust price to close it.`);
-
-  if (hostBothChart) hostBothChart.destroy();
-  hostBothChart = new Chart(document.getElementById('host-both-chart'), {
-    type: 'line',
-    data: {
-      labels: PRICES.map(p => '€' + p.toFixed(1)),
-      datasets: [
-        { label: 'Demand', data: dc, borderColor: '#143AFF', backgroundColor: 'rgba(20,58,255,0.05)', tension: 0.25, pointRadius: 2, fill: false },
-        { label: 'Supply', data: sc, borderColor: '#00C1D4', backgroundColor: 'rgba(0,193,212,0.05)', tension: 0.25, pointRadius: 2, fill: false }
-      ]
-    },
-    options: chartOptions('Price (€)', 'Number of students')
-  });
-}
-
-function refreshBothChart() {
-  const { dc, sc } = buildCurves();
-  hostBothChart.data.datasets[0].data = dc;
-  hostBothChart.data.datasets[1].data = sc;
-  hostBothChart.update();
-}
-
-function renderDataTab() {
-  const all = [
-    ...demandEntries.map((v,i) => ({n:i+1, type:'Demand', price:v})),
-    ...supplyEntries.map((v,i) => ({n:i+1, type:'Supply', price:v}))
-  ];
-  document.getElementById('data-tbody').innerHTML = all.map(r =>
-    `<tr><td>${r.n}</td><td class="${r.type==='Demand'?'tag-d':'tag-s'}">${r.type}</td><td>€${r.price.toFixed(2)}</td></tr>`
-  ).join('');
-}
-
-function chartOptions(xLabel, yLabel) {
-  return {
-    responsive: true,
-    maintainAspectRatio: false,
-    plugins: {
-      legend: { display: false },
-      tooltip: { callbacks: { title: ctx => 'Price: ' + ctx[0].label, label: ctx => ctx.dataset.label + ': ' + ctx.parsed.y + ' students' } }
-    },
-    scales: {
-      x: { title: { display: true, text: xLabel, color: '#888', font: { size: 12 } }, ticks: { autoSkip: true, maxTicksLimit: 14, maxRotation: 45, color: '#888', font: { size: 11 } }, grid: { color: 'rgba(0,0,0,0.06)' } },
-      y: { title: { display: true, text: yLabel, color: '#888', font: { size: 12 } }, ticks: { stepSize: 1, color: '#888', font: { size: 11 } }, grid: { color: 'rgba(0,0,0,0.06)' }, min: 0 }
+function copts(xl,yl){
+  return{responsive:true,maintainAspectRatio:false,
+    plugins:{legend:{display:false},tooltip:{callbacks:{title:c=>'Price: '+c[0].label,label:c=>c.dataset.label+': '+c.parsed.y+' students'}}},
+    scales:{
+      x:{title:{display:true,text:xl,color:'#888',font:{size:12}},ticks:{autoSkip:true,maxTicksLimit:14,maxRotation:45,color:'#888',font:{size:11}},grid:{color:'rgba(0,0,0,.06)'}},
+      y:{title:{display:true,text:yl,color:'#888',font:{size:12}},ticks:{stepSize:1,color:'#888',font:{size:11}},grid:{color:'rgba(0,0,0,.06)'},min:0}
     }
   };
 }
 
-// ── Reset + export ──
-function resetAll() {
-  if (!confirm('Reset all collected data? This cannot be undone.')) return;
-  demandEntries = []; supplyEntries = [];
-  saveToStorage();
-  renderHostMetrics();
-  renderHostChips();
-  if (hostDChart) { hostDChart.destroy(); hostDChart = null; }
-  if (hostBothChart) { hostBothChart.destroy(); hostBothChart = null; }
+function buildChartD(){
+  const{dc}=curves();
+  const avg=demand.length?'€'+(demand.reduce((a,b)=>a+b,0)/demand.length).toFixed(2):'—';
+  const max=demand.length?'€'+Math.max(...demand).toFixed(2):'—';
+  document.getElementById('d-summary').innerHTML=`<h3 style="color:var(--bl)">Demand — ${demand.length} response${demand.length!==1?'s':''}</h3><p style="margin-bottom:0">Average max WTP: <strong>${avg}</strong>. Highest: <strong>${max}</strong>. The curve shows how many students would buy at each price.</p>`;
+  if(chartD) chartD.destroy();
+  chartD=new Chart(document.getElementById('chart-d'),{type:'line',data:{labels:PRICES.map(p=>'€'+p.toFixed(1)),datasets:[{label:'Demand',data:dc,borderColor:'#143AFF',backgroundColor:'rgba(20,58,255,.07)',tension:.25,pointRadius:2,fill:true}]},options:copts('Price (€)','Students willing to buy')});
 }
 
-function exportCSV() {
-  const rows = [['type','price']];
-  demandEntries.forEach(v => rows.push(['demand', v.toFixed(2)]));
-  supplyEntries.forEach(v => rows.push(['supply', v.toFixed(2)]));
-  const csv = rows.map(r => r.join(',')).join('\n');
-  const a = document.createElement('a');
-  a.href = 'data:text/csv;charset=utf-8,' + encodeURIComponent(csv);
-  a.download = 'market_curves_data.csv';
-  a.click();
+function buildChartB(){
+  const{dc,sc}=curves();
+  const eq=findEq(dc,sc);
+  const avgD=demand.length?'€'+(demand.reduce((a,b)=>a+b,0)/demand.length).toFixed(2):'—';
+  const avgS=supply.length?'€'+(supply.reduce((a,b)=>a+b,0)/supply.length).toFixed(2):'—';
+  document.getElementById('eq-text').innerHTML=`At <strong>€${eq.price.toFixed(2)}</strong>, quantity demanded ≈ quantity supplied — ${eq.qty} trade${eq.qty!==1?'s':''} possible. Average max WTP: <strong>${avgD}</strong>. Average min sell price: <strong>${avgS}</strong>. `+(eq.diff===0?'The market clears exactly.':`Gap of ${eq.diff} unit(s) — a real market would adjust the price to close it.`);
+  if(chartB) chartB.destroy();
+  chartB=new Chart(document.getElementById('chart-both'),{type:'line',data:{labels:PRICES.map(p=>'€'+p.toFixed(1)),datasets:[{label:'Demand',data:dc,borderColor:'#143AFF',backgroundColor:'rgba(20,58,255,.05)',tension:.25,pointRadius:2,fill:false},{label:'Supply',data:sc,borderColor:'#00C1D4',backgroundColor:'rgba(0,193,212,.05)',tension:.25,pointRadius:2,fill:false}]},options:copts('Price (€)','Number of students')});
 }
 
-// Init sliders display
-['d-slider','s-slider','h-d-slider','h-s-slider'].forEach(id => {
-  const el = document.getElementById(id);
-  if (el) updateSlider(id, id.replace('slider','val').replace('h-d-','h-d-').replace('h-s-','h-s-'));
-});
-updateSlider('d-slider','d-val');
-updateSlider('s-slider','s-val');
-updateSlider('h-d-slider','h-d-val');
-updateSlider('h-s-slider','h-s-val');
+function buildRaw(){
+  document.getElementById('raw-body').innerHTML=[...demand.map((v,i)=>({i:i+1,t:'Demand',v})),...supply.map((v,i)=>({i:i+1,t:'Supply',v}))].map(r=>`<tr><td>${r.i}</td><td class="${r.t==='Demand'?'tdd':'tds'}">${r.t}</td><td>€${r.v.toFixed(2)}</td></tr>`).join('');
+}
+
+function hostTab(tab){
+  activeTab=tab;
+  ['collect','demand','both','raw'].forEach(t=>{
+    document.getElementById('panel-'+t).style.display='none';
+    document.getElementById('tab-'+t).classList.remove('active');
+  });
+  document.getElementById('panel-'+tab).style.display='block';
+  document.getElementById('tab-'+tab).classList.add('active');
+  if(tab==='demand') buildChartD();
+  if(tab==='both')   buildChartB();
+  if(tab==='raw')    buildRaw();
+  updateMetrics();
+}
+
+function confirmReset(){
+  if(!confirm('Reset ALL data in Firebase? This cannot be undone.')) return;
+  window.fbReset();
+}
+
+function exportCSV(){
+  const rows=[['type','price_eur'],...demand.map(v=>['demand',v.toFixed(2)]),...supply.map(v=>['supply',v.toFixed(2)])];
+  const a=document.createElement('a');
+  a.href='data:text/csv;charset=utf-8,'+encodeURIComponent(rows.map(r=>r.join(',')).join('\n'));
+  a.download='market_curves_data.csv'; a.click();
+}
 </script>
 </body>
 </html>
